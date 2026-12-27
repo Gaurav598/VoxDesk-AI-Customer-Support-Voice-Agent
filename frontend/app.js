@@ -289,9 +289,42 @@
   }
 
   // ─── TURN HANDLING (preserved backend logic) ───────────────────────
+  let activeAudioUrl = null;
+  let resolveActivePlayback = null;
+  let audioGeneration = 0;
+
+  function stopActiveAudio() {
+    audioGeneration += 1;
+    if (ttsAudioPlayer) {
+      ttsAudioPlayer.onended = null;
+      ttsAudioPlayer.onerror = null;
+      ttsAudioPlayer.pause();
+    }
+    if (activeAudioUrl) {
+      URL.revokeObjectURL(activeAudioUrl);
+      activeAudioUrl = null;
+    }
+    state.isSpeaking = false;
+    if (resolveActivePlayback) {
+      const done = resolveActivePlayback;
+      resolveActivePlayback = null;
+      done();
+    }
+  }
+
+  function resumeListeningIfActive() {
+    if (state.isCalling && !state.isSpeaking && state.recognition) {
+      state.recognition.lang = callLanguage.value;
+      try {
+        state.recognition.start();
+      } catch (_) {}
+    }
+  }
+
   async function handleTurn(text) {
     if (!text || !text.trim()) return;
     const cleanText = text.trim();
+    let hasError = false;
 
     appendMessage("customer", cleanText);
     setAgentState("thinking", "AI is evaluating response & policies…", "");
@@ -325,18 +358,21 @@
       }
 
       appendMessage("agent", decision.reply);
-      await playTTS(decision.reply, callLanguage.value);
       loadCalls();
+      await playTTS(decision.reply, callLanguage.value);
 
     } catch (err) {
+      hasError = true;
       appendMessage("agent", "Error connecting to AI engine: " + err.message);
       setAgentState("error", "Connection error", "Check backend settings");
-      return;
     } finally {
-      if (state.isCalling) {
-        setAgentState("listening", "Listening — speak into your microphone", "Live call active");
-      } else {
-        setAgentState("idle", "Ready to start voice conversation", "");
+      if (!hasError) {
+        if (state.isCalling) {
+          setAgentState("listening", "Listening — speak into your microphone", "Live call active");
+          resumeListeningIfActive();
+        } else {
+          setAgentState("idle", "Ready to start voice conversation", "");
+        }
       }
     }
   }
@@ -349,26 +385,51 @@
     setTimeout(() => el.classList.remove("updated"), 800);
   }
 
-  // ─── TTS (preserved) ─────────────────────────────────────────────
+  // ─── TTS (preserved + echo & URL lifecycle fixes) ─────────────────
   async function playTTS(text, lang) {
+    stopActiveAudio();
+    const myGeneration = audioGeneration;
     try {
       const res = await apiFetch("/tts/synthesize", {
         method: "POST",
         body:   JSON.stringify({ text, language: lang }),
       });
 
-      if (res.ok) {
-        const blob     = await res.blob();
-        const audioUrl = URL.createObjectURL(blob);
-        ttsAudioPlayer.src = audioUrl;
-        state.isSpeaking = true;
-        setAgentState("speaking", "AI Agent is speaking…", "");
-        await ttsAudioPlayer.play().catch(() => {});
-        ttsAudioPlayer.onended = () => {
-          state.isSpeaking = false;
-        };
+      if (!res.ok || myGeneration !== audioGeneration) return;
+
+      const blob = await res.blob();
+      if (myGeneration !== audioGeneration) return;
+      const audioUrl = URL.createObjectURL(blob);
+      activeAudioUrl = audioUrl;
+      ttsAudioPlayer.src = audioUrl;
+      state.isSpeaking = true;
+
+      if (state.recognition) {
+        try { state.recognition.stop(); } catch (_) {}
       }
+      setAgentState("speaking", "AI Agent is speaking…", "");
+
+      await new Promise((resolve) => {
+        const finish = () => {
+          if (resolveActivePlayback === finish) {
+            resolveActivePlayback = null;
+          }
+          if (activeAudioUrl === audioUrl) {
+            URL.revokeObjectURL(audioUrl);
+            activeAudioUrl = null;
+          }
+          state.isSpeaking = false;
+          resolve();
+        };
+        resolveActivePlayback = finish;
+        ttsAudioPlayer.onended = finish;
+        ttsAudioPlayer.onerror = finish;
+        ttsAudioPlayer.play().catch(finish);
+      });
     } catch (e) {
+      if (myGeneration === audioGeneration) {
+        stopActiveAudio();
+      }
       console.warn("TTS playback fallback", e);
     }
   }
@@ -434,6 +495,7 @@
     rec.interimResults = false;
 
     rec.onresult = (event) => {
+      if (state.isSpeaking) return;
       const last = event.results.length - 1;
       const text = event.results[last][0].transcript;
       if (text && text.trim()) handleTurn(text.trim());
@@ -444,7 +506,7 @@
     };
 
     rec.onend = () => {
-      if (state.isCalling) {
+      if (state.isCalling && !state.isSpeaking) {
         try { rec.start(); } catch (_) {}
       }
     };
@@ -477,8 +539,8 @@
   }
 
   function endCall() {
-    state.isCalling  = false;
-    state.isSpeaking = false;
+    state.isCalling = false;
+    stopActiveAudio();
     startCallBtn.disabled = false;
     endCallBtn.disabled   = true;
 
