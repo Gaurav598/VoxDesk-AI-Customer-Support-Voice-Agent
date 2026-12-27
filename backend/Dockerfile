@@ -1,21 +1,20 @@
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app/src \
     HOST=0.0.0.0 \
     PORT=8088 \
     DATABASE_PATH=/app/data/voice_agent.db
 
 COPY pyproject.toml ./
-RUN pip install --no-cache-dir .
-
 COPY src/ ./src/
 COPY scripts/ ./scripts/
 
-RUN mkdir -p /app/data
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir . \
+    && mkdir -p /app/data
 
 EXPOSE 8088
 
