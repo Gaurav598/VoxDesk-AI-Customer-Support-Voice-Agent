@@ -33,6 +33,7 @@ services:
   postgres:
     image: postgres:18-alpine
     container_name: voxdesk_postgres
+    profiles: ["infra"]
     restart: unless-stopped
     environment:
       POSTGRES_DB: voxdesk
@@ -46,6 +47,7 @@ services:
   redis:
     image: redis:8-alpine
     container_name: voxdesk_redis
+    profiles: ["infra"]
     restart: unless-stopped
     ports:
       - "6379:6379"

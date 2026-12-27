@@ -212,7 +212,10 @@ class SilentTTSEngine(TTSEngine):
 
 
 def create_tts_engine(provider: str | None = None) -> TTSEngine:
-    selected_provider = (provider or os.getenv("TTS_PROVIDER", "macos")).lower()
+    import sys
+
+    default_provider = "macos" if sys.platform == "darwin" else "silent"
+    selected_provider = (provider or os.getenv("TTS_PROVIDER", default_provider)).lower()
     if selected_provider == "fish_local":
         return FishLocalTTSEngine()
     if selected_provider == "fish":
@@ -224,6 +227,20 @@ def create_tts_engine(provider: str | None = None) -> TTSEngine:
     if selected_provider in ("silent", "local", "mock"):
         return SilentTTSEngine()
     raise ValueError(f"Unsupported TTS provider: {selected_provider}")
+
+
+def active_tts_provider_name(engine: TTSEngine) -> str:
+    if isinstance(engine, FishTTSEngine):
+        return "fish"
+    if isinstance(engine, FishLocalTTSEngine):
+        return "fish_local"
+    if isinstance(engine, ChatterboxTTSEngine):
+        return "chatterbox"
+    if isinstance(engine, MacOSTTSEngine):
+        return "macos"
+    if isinstance(engine, SilentTTSEngine):
+        return "silent"
+    return "custom"
 
 
 def normalize_language_id(language: str) -> str:

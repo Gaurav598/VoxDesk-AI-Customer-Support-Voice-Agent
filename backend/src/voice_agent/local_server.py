@@ -1,3 +1,4 @@
+import hmac
 import json
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -7,7 +8,9 @@ from urllib.parse import parse_qs, urlparse
 
 from voice_agent.platform import PlatformService
 from voice_agent.storage import SQLiteStore
-from voice_agent.tts_engine import TTSEngine, create_tts_engine
+from voice_agent.tts_engine import TTSEngine, active_tts_provider_name, create_tts_engine
+
+MAX_BODY_BYTES = 2 * 1024 * 1024  # 2 MiB
 
 
 class JsonRouter:
@@ -31,8 +34,14 @@ class JsonRouter:
         payload = payload or {}
         headers = headers or {}
         parsed_path = urlparse(path)
-        route_path = parsed_path.path
-        if method == "GET" and path == "/health":
+        route_path = parsed_path.path.rstrip("/") or "/"
+        query = parse_qs(parsed_path.query)
+
+        def qparam(name: str) -> str | None:
+            values = query.get(name)
+            return values[-1].strip() if values and values[-1].strip() else None
+
+        if method == "GET" and route_path == "/health":
             return self._json(200, {"status": "ok"})
         if method == "GET" and route_path == "/browser-call":
             return (
@@ -40,58 +49,175 @@ class JsonRouter:
                 {"Content-Type": "text/html; charset=utf-8"},
                 browser_call_test_page(),
             )
-        if method == "GET" and route_path == "/webhooks/exotel/inbound":
-            params = {key: values[-1] for key, values in parse_qs(parsed_path.query).items()}
+        if method in ("GET", "POST") and route_path == "/webhooks/exotel/inbound":
+            params = {key: values[-1] for key, values in query.items()}
+            if method == "POST" and isinstance(payload, dict):
+                params.update(payload)
             print("Exotel inbound webhook received")
             return self._json(
                 200,
                 {
                     "status": "exotel_inbound_received",
-                    "call_sid": params.get("CallSid"),
-                    "from": params.get("CallFrom") or params.get("From"),
-                    "to": params.get("CallTo") or params.get("To"),
+                    "call_sid": params.get("CallSid") or params.get("call_sid"),
+                    "from": params.get("CallFrom") or params.get("From") or params.get("from"),
+                    "to": params.get("CallTo") or params.get("To") or params.get("to"),
                 },
             )
         if not self._authorized(headers):
             return self._json(401, {"error": "unauthorized"})
-        if method == "POST" and path == "/knowledge":
-            return self._json(
-                200,
-                self.service.add_knowledge(
-                    organization_id=str(payload["organization_id"]),
-                    text=str(payload["text"]),
-                ),
-            )
-        if method == "POST" and path == "/calls/turn":
-            return self._json(
-                200,
-                self.service.handle_support_turn(
-                    organization_id=str(payload["organization_id"]),
-                    caller_phone=str(payload["caller_phone"]),
-                    text=str(payload["text"]),
-                    language=str(payload.get("language", "unknown")),
-                ),
-            )
-        if method == "POST" and path == "/tts/synthesize":
-            audio = self.tts_engine.synthesize(
-                text=str(payload["text"]),
-                language=str(payload.get("language", "en-IN")),
-            )
-            return 200, {"Content-Type": audio.content_type}, audio.data
-        if method == "GET" and route_path == "/tickets":
-            return self._json(200, {"tickets": self.service.list_tickets()})
-        if method == "GET" and route_path == "/knowledge":
-            org_id = parse_qs(parsed_path.query).get("organization_id", [None])[-1]
-            return self._json(200, {"knowledge": self.service.list_knowledge(org_id)})
-        if method == "GET" and route_path == "/calls":
-            org_id = parse_qs(parsed_path.query).get("organization_id", [None])[-1]
-            return self._json(200, {"calls": self.service.list_calls(org_id)})
+
+        try:
+            if method == "GET" and route_path == "/runtime/info":
+                provider_name = active_tts_provider_name(self.tts_engine)
+                return self._json(200, self.service.runtime_info(tts_provider=provider_name))
+
+            if method == "GET" and route_path == "/analytics":
+                return self._json(200, self.service.get_analytics(qparam("organization_id")))
+
+            if method == "POST" and route_path == "/demo/seed":
+                org_id = str(payload.get("organization_id") or "demo-org").strip() or "demo-org"
+                return self._json(200, self.service.seed_demo_knowledge(org_id))
+
+            # ── Knowledge CRUD ──
+            if method == "POST" and route_path == "/knowledge":
+                org_id = self._required_str(payload, "organization_id")
+                text = self._required_str(payload, "text")
+                title = str(payload["title"]).strip() if payload.get("title") else None
+                category = str(payload.get("category") or "general").strip() or "general"
+                return self._json(200, self.service.add_knowledge(org_id, text, title=title, category=category))
+
+            if method == "GET" and route_path == "/knowledge":
+                return self._json(
+                    200,
+                    {"knowledge": self.service.list_knowledge(qparam("organization_id"), query=qparam("q"))},
+                )
+
+            if route_path.startswith("/knowledge/"):
+                doc_id = route_path.split("/", 2)[2]
+                if method == "PATCH":
+                    updated = self.service.update_knowledge(
+                        doc_id,
+                        text=payload["text"] if "text" in payload and payload["text"] is not None else None,
+                        title=payload["title"] if "title" in payload else None,
+                        category=payload["category"] if "category" in payload and payload["category"] is not None else None,
+                    )
+                    if not updated:
+                        return self._json(404, {"error": "knowledge_not_found"})
+                    return self._json(200, updated)
+                if method == "DELETE":
+                    if not self.service.delete_knowledge(doc_id):
+                        return self._json(404, {"error": "knowledge_not_found"})
+                    return self._json(200, {"status": "deleted", "id": doc_id})
+
+            # ── Calls ──
+            if method == "POST" and route_path == "/calls/turn":
+                org_id = self._required_str(payload, "organization_id")
+                caller_phone = self._required_str(payload, "caller_phone")
+                text = self._required_str(payload, "text")
+                language = str(payload.get("language") or "unknown").strip() or "unknown"
+                call_id = str(payload["call_id"]).strip() if payload.get("call_id") else None
+                return self._json(
+                    200,
+                    self.service.handle_support_turn(
+                        organization_id=org_id,
+                        caller_phone=caller_phone,
+                        text=text,
+                        language=language,
+                        call_id=call_id,
+                    ),
+                )
+
+            if method == "GET" and route_path == "/calls":
+                return self._json(200, {"calls": self.service.list_calls(qparam("organization_id"))})
+
+            if route_path.startswith("/calls/"):
+                parts = route_path.split("/")
+                call_id = parts[2] if len(parts) > 2 else ""
+                if method == "POST" and len(parts) == 4 and parts[3] == "end":
+                    ended = self.service.end_call(call_id)
+                    if not ended:
+                        return self._json(404, {"error": "call_not_found"})
+                    return self._json(200, ended)
+                if method == "GET" and len(parts) == 3 and call_id:
+                    call = self.service.get_call(call_id)
+                    if not call:
+                        return self._json(404, {"error": "call_not_found"})
+                    return self._json(200, call)
+
+            # ── Tickets CRUD ──
+            if method == "GET" and route_path == "/tickets":
+                return self._json(
+                    200,
+                    {
+                        "tickets": self.service.list_tickets(
+                            organization_id=qparam("organization_id"),
+                            status=qparam("status"),
+                            priority=qparam("priority"),
+                            query=qparam("q"),
+                        )
+                    },
+                )
+
+            if route_path.startswith("/tickets/"):
+                ticket_id = route_path.split("/", 2)[2]
+                if method == "PATCH":
+                    updated = self.service.update_ticket(
+                        ticket_id,
+                        status=payload.get("status"),
+                        priority=payload.get("priority"),
+                        title=payload.get("title"),
+                        description=payload.get("description"),
+                    )
+                    if not updated:
+                        return self._json(404, {"error": "ticket_not_found"})
+                    return self._json(200, updated)
+                if method == "DELETE":
+                    if not self.service.delete_ticket(ticket_id):
+                        return self._json(404, {"error": "ticket_not_found"})
+                    return self._json(200, {"status": "deleted", "id": ticket_id})
+
+            # ── WhatsApp audit log ──
+            if method == "GET" and route_path == "/whatsapp/logs":
+                return self._json(200, {"messages": self.service.list_whatsapp_messages(qparam("organization_id"))})
+
+            # ── TTS ──
+            if method == "POST" and route_path == "/tts/synthesize":
+                text = self._required_str(payload, "text")
+                language = str(payload.get("language") or "en-IN").strip() or "en-IN"
+                audio = self.tts_engine.synthesize(text=text, language=language)
+                provider_name = active_tts_provider_name(self.tts_engine)
+                return (
+                    200,
+                    {
+                        "Content-Type": audio.content_type,
+                        "X-VoxDesk-TTS-Provider": provider_name,
+                    },
+                    audio.data,
+                )
+
+        except ValueError as error:
+            return self._json(400, {"error": str(error)})
+        except Exception as error:
+            print(f"Unhandled error on {method} {route_path}: {type(error).__name__}: {error}")
+            return self._json(500, {"error": "internal_server_error", "detail": str(error)})
+
         return self._json(404, {"error": "not_found", "path": path})
+
+    def _required_str(self, payload: dict[str, Any], key: str) -> str:
+        value = payload.get(key)
+        if value is None or not str(value).strip():
+            raise ValueError(f"Field '{key}' is required.")
+        return str(value).strip()
 
     def _authorized(self, headers: dict[str, str]) -> bool:
         if not self.api_token:
             return True
-        return headers.get("X-Voice-Agent-Token") == self.api_token
+        provided = ""
+        for name, value in headers.items():
+            if name.lower() == "x-voice-agent-token":
+                provided = value
+                break
+        return hmac.compare_digest(provided, self.api_token)
 
     def _json(self, status: int, body: dict) -> tuple[int, dict, str]:
         return status, {"Content-Type": "application/json"}, json.dumps(body)
@@ -404,31 +530,65 @@ def make_request_handler(router: JsonRouter):
     class RequestHandler(BaseHTTPRequestHandler):
         def do_OPTIONS(self) -> None:
             self.send_response(204)
-            self.send_header("Access-Control-Allow-Origin", "*")
-            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Voice-Agent-Token, Authorization")
+            self._send_cors_headers()
             self.end_headers()
 
         def do_GET(self) -> None:
             self._handle({})
 
         def do_POST(self) -> None:
-            length = int(self.headers.get("Content-Length", "0"))
-            body = self.rfile.read(length).decode("utf-8") if length else "{}"
-            self._handle(json.loads(body))
+            self._handle_with_body()
+
+        def do_PATCH(self) -> None:
+            self._handle_with_body()
+
+        def do_DELETE(self) -> None:
+            self._handle({})
+
+        def _send_cors_headers(self) -> None:
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Voice-Agent-Token, Authorization")
+            self.send_header("Access-Control-Expose-Headers", "X-VoxDesk-TTS-Provider")
+
+        def _handle_with_body(self) -> None:
+            raw_length = self.headers.get("Content-Length", "0")
+            try:
+                length = int(raw_length)
+            except ValueError:
+                self._write_raw(400, {"Content-Type": "application/json"}, json.dumps({"error": "invalid_content_length"}))
+                return
+            if length < 0 or length > MAX_BODY_BYTES:
+                self._write_raw(413, {"Content-Type": "application/json"}, json.dumps({"error": "payload_too_large"}))
+                return
+            if length == 0:
+                self._handle({})
+                return
+            raw_body = self.rfile.read(length).decode("utf-8", errors="replace")
+            try:
+                payload = json.loads(raw_body)
+            except json.JSONDecodeError:
+                self._write_raw(400, {"Content-Type": "application/json"}, json.dumps({"error": "invalid_json"}))
+                return
+            if not isinstance(payload, dict):
+                self._write_raw(400, {"Content-Type": "application/json"}, json.dumps({"error": "json_object_required"}))
+                return
+            self._handle(payload)
 
         def _handle(self, payload: dict) -> None:
             request_headers = {name: value for name, value in self.headers.items()}
             status, headers, body = router.handle_json(self.command, self.path, payload, request_headers)
+            self._write_raw(status, headers, body)
+
+        def _write_raw(self, status: int, headers: dict, body: str | bytes) -> None:
+            data = body if isinstance(body, bytes) else body.encode("utf-8")
             self.send_response(status)
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self._send_cors_headers()
             for name, value in headers.items():
                 self.send_header(name, value)
+            self.send_header("Content-Length", str(len(data)))
             self.end_headers()
-            if isinstance(body, bytes):
-                self.wfile.write(body)
-            else:
-                self.wfile.write(body.encode("utf-8"))
+            self.wfile.write(data)
 
         def log_message(self, format: str, *args) -> None:
             return

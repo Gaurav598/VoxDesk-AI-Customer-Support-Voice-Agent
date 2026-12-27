@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>VoxDesk — AI Voice Agent Platform</title>
-  <meta name="description" content="VoxDesk is a premium enterprise AI voice agent operations platform for intelligent customer support at scale.">
+  <meta name="description" content="VoxDesk is an enterprise AI voice agent operations platform for intelligent multilingual customer support.">
   <meta name="theme-color" content="#0a0f1a">
 
-  <!-- Favicon / PWA -->
+  <!-- Favicon -->
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
 
   <!-- Fonts -->
@@ -43,17 +43,14 @@
     <!-- ═══════════════════════ HEADER ═══════════════════════ -->
     <header class="top-header" role="banner">
       <div class="header-brand">
-        <!-- SVG Logo -->
         <div class="brand-logo" aria-label="VoxDesk logo">
           <svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
             <rect width="36" height="36" rx="10" fill="url(#logoGrad)"/>
-            <!-- Waveform bars -->
             <rect x="7" y="17" width="3" height="6" rx="1.5" fill="white" opacity="0.6"/>
             <rect x="12" y="13" width="3" height="14" rx="1.5" fill="white" opacity="0.8"/>
             <rect x="17" y="9" width="3" height="22" rx="1.5" fill="white"/>
             <rect x="22" y="13" width="3" height="14" rx="1.5" fill="white" opacity="0.8"/>
             <rect x="27" y="17" width="3" height="6" rx="1.5" fill="white" opacity="0.6"/>
-            <!-- AI node dot -->
             <circle cx="18.5" cy="7" r="2.5" fill="white" opacity="0.9"/>
             <defs>
               <linearGradient id="logoGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
@@ -64,36 +61,38 @@
           </svg>
         </div>
         <div class="brand-info">
-          <div class="brand-name">VoxDesk <span class="brand-version">v0.1.0</span></div>
-          <div class="brand-tagline">AI Voice Agent Platform</div>
+          <div class="brand-name">VoxDesk <span class="brand-version">v0.2.0</span></div>
+          <div class="brand-tagline">AI Voice Agent Operations Platform</div>
         </div>
       </div>
 
       <div class="header-controls">
-        <!-- Backend status -->
         <div class="status-pill" id="serverStatusBadge" role="status" aria-live="polite" aria-label="Backend status">
           <span class="status-dot" id="statusDot"></span>
           <span id="serverStatusText">Connecting…</span>
         </div>
 
-        <!-- Org selector -->
         <div class="org-field" title="Organization ID">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           <input type="text" id="orgIdInput" value="demo-org" title="Organization ID" aria-label="Organization ID" spellcheck="false">
         </div>
 
-        <!-- Theme toggle -->
         <button class="icon-btn theme-toggle" id="themeToggleBtn" title="Toggle theme" aria-label="Toggle light/dark theme">
           <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
           <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
         </button>
 
-        <!-- Settings button -->
         <button class="icon-btn" id="openSettingsBtn" title="Backend settings" aria-label="Open backend settings">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
         </button>
       </div>
     </header>
+
+    <!-- Global Auth / Error Banner -->
+    <div class="alert-banner" id="globalAlertBanner" role="alert" style="display:none;">
+      <span id="globalAlertText"></span>
+      <button class="ghost-btn" id="alertSettingsBtn" type="button">Open Settings</button>
+    </div>
 
     <!-- ═══════════════════════ NAVIGATION ═══════════════════════ -->
     <nav class="main-nav" role="navigation" aria-label="Main navigation">
@@ -128,6 +127,21 @@
           <span class="tab-label">Transcripts</span>
           <span class="tab-badge" id="callsCountBadge" aria-label="calls count">0</span>
         </button>
+
+        <button class="nav-tab" data-tab="whatsapp-view" id="tab-whatsapp" role="tab" aria-selected="false" aria-controls="whatsapp-view">
+          <span class="tab-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          </span>
+          <span class="tab-label">WhatsApp</span>
+          <span class="tab-badge" id="whatsappCountBadge" aria-label="whatsapp count">0</span>
+        </button>
+
+        <button class="nav-tab" data-tab="analytics-view" id="tab-analytics" role="tab" aria-selected="false" aria-controls="analytics-view">
+          <span class="tab-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16v-5"/><path d="M12 16V8"/><path d="M17 16v-3"/></svg>
+          </span>
+          <span class="tab-label">Analytics</span>
+        </button>
       </div>
     </nav>
 
@@ -140,18 +154,17 @@
 
           <!-- Left: Voice Hub -->
           <div class="voice-hub">
-            <!-- Call Status Bar -->
             <div class="call-status-bar">
               <div class="call-state-badge" id="agentStatePill" data-state="idle">
                 <span class="state-dot"></span>
                 <span class="state-text">IDLE</span>
               </div>
-              <h2 class="voice-hub-title">Live Call Interface</h2>
+              <div class="session-meta-pill" id="activeCallChip" title="Active call session">No active session</div>
               <div class="language-select-wrapper">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
                 <select id="callLanguage" class="lang-select" title="Audio Language" aria-label="Select call language">
                   <option value="en-IN">🇮🇳 English (India)</option>
-                  <option value="hi-IN">🇮🇳 Hindi</option>
+                  <option value="hi-IN">🇮🇳 Hindi / Hinglish</option>
                   <option value="te-IN">🇮🇳 Telugu</option>
                   <option value="en-US">🇺🇸 English (US)</option>
                 </select>
@@ -161,8 +174,6 @@
             <!-- Voice Visualizer -->
             <div class="visualizer-wrap" id="visualizerWrap">
               <canvas id="waveformCanvas" aria-hidden="true"></canvas>
-
-              <!-- State overlay -->
               <div class="vis-overlay" id="visualizerOverlay">
                 <div class="agent-avatar" id="avatarCircle" aria-hidden="true">
                   <svg width="28" height="28" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -175,8 +186,17 @@
                   </svg>
                 </div>
                 <div class="vis-status" id="callStatusText">Ready to start voice conversation</div>
-                <div class="vis-sublabel" id="callSubLabel"></div>
+                <div class="vis-sublabel" id="callSubLabel">Multi-turn session memory enabled</div>
               </div>
+            </div>
+
+            <!-- Post-Call Summary Banner -->
+            <div class="summary-banner" id="callSummaryBanner" style="display:none;">
+              <div class="summary-banner-header">
+                <strong>Post-Call Summary</strong>
+                <button class="ghost-btn" id="dismissSummaryBtn" type="button">Dismiss</button>
+              </div>
+              <div id="callSummaryText" class="summary-banner-body"></div>
             </div>
 
             <!-- Call Controls -->
@@ -201,18 +221,28 @@
               </div>
             </div>
 
-            <!-- Text Query -->
+            <!-- Text Query + Quick Scenarios -->
             <div class="text-query-section">
-              <div class="text-query-label">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                Test with text query
+              <div class="text-query-header">
+                <div class="text-query-label">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                  Test with text query (keeps same session until End Call)
+                </div>
+                <button type="button" class="ghost-btn" id="newSessionBtn" title="Start a fresh call session">New Session</button>
               </div>
               <div class="text-query-row">
-                <input type="text" id="textTurnInput" class="text-input text-query-input" placeholder="e.g. 'I was charged ₹500 but my order failed…'" aria-label="Type a customer query to test">
+                <input type="text" id="textTurnInput" class="text-input text-query-input" placeholder="e.g. 'I was charged ₹500 via UPI but my order failed…'" aria-label="Type a customer query to test">
                 <button id="sendTurnBtn" class="btn btn-send" aria-label="Send query">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
                   Send
                 </button>
+              </div>
+              <div class="quick-chips" aria-label="Quick test scenarios">
+                <button type="button" class="quick-chip" data-prompt="My payment of ₹500 was deducted via UPI but my order is not visible">Payment deducted ₹500</button>
+                <button type="button" class="quick-chip" data-prompt="My order ID is ORD-45821 and payment ref is UTR99881122">Send ORD-45821</button>
+                <button type="button" class="quick-chip" data-prompt="Mera refund kab tak wapas aayega?">Refund (Hinglish)</button>
+                <button type="button" class="quick-chip" data-prompt="Login OTP nahi aa raha, account locked hai">Login / OTP issue</button>
+                <button type="button" class="quick-chip" data-prompt="Urgent: I want to speak to a human manager right now">Human escalation</button>
               </div>
             </div>
           </div>
@@ -229,16 +259,11 @@
                   </span>
                   AI Decision Radar
                 </div>
-                <span class="panel-card-live" id="radarLivePing" aria-hidden="true">
-                  <span class="live-ring"></span>
-                </span>
+                <span class="sentiment-badge" id="radarSentiment">neutral</span>
               </div>
 
               <div class="radar-grid">
                 <div class="radar-item" id="radarIntentItem">
-                  <div class="radar-item-icon intent-icon" aria-hidden="true">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                  </div>
                   <div class="radar-item-content">
                     <span class="radar-label">Detected Intent</span>
                     <span class="radar-value" id="radarIntent">Awaiting input…</span>
@@ -246,31 +271,50 @@
                 </div>
 
                 <div class="radar-item" id="radarStatusItem">
-                  <div class="radar-item-icon status-icon" aria-hidden="true">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                  </div>
                   <div class="radar-item-content">
                     <span class="radar-label">Decision Status</span>
                     <span class="radar-value" id="radarStatus">—</span>
                   </div>
                 </div>
 
-                <div class="radar-item full-span" id="radarActionsItem">
-                  <div class="radar-item-icon action-icon" aria-hidden="true">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                <div class="radar-item" id="radarConfidenceItem">
+                  <div class="radar-item-content" style="width:100%">
+                    <span class="radar-label">Confidence (<span id="radarConfidenceText">—</span>)</span>
+                    <div class="conf-bar-track"><div class="conf-bar-fill" id="radarConfidenceBar" style="width:0%"></div></div>
                   </div>
+                </div>
+
+                <div class="radar-item" id="radarPriorityItem">
                   <div class="radar-item-content">
-                    <span class="radar-label">Action Executed</span>
+                    <span class="radar-label">Priority</span>
+                    <span class="radar-value" id="radarPriority">—</span>
+                  </div>
+                </div>
+
+                <div class="radar-item full-span" id="radarActionsItem">
+                  <div class="radar-item-content">
+                    <span class="radar-label">Actions Executed</span>
                     <span class="radar-value highlight" id="radarActions">—</span>
                   </div>
                 </div>
 
-                <div class="radar-item full-span" id="radarTicketBox" style="display:none;">
-                  <div class="radar-item-icon ticket-icon" aria-hidden="true">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"/><path d="M13 5v2"/><path d="M13 17v2"/><path d="M13 11v2"/></svg>
-                  </div>
+                <div class="radar-item full-span" id="radarEntitiesBox" style="display:none;">
                   <div class="radar-item-content">
-                    <span class="radar-label">Ticket Generated</span>
+                    <span class="radar-label">Extracted Entities</span>
+                    <div class="chip-row" id="radarEntities"></div>
+                  </div>
+                </div>
+
+                <div class="radar-item full-span" id="radarCitationsBox" style="display:none;">
+                  <div class="radar-item-content">
+                    <span class="radar-label">KB Citations</span>
+                    <div class="chip-row" id="radarCitations"></div>
+                  </div>
+                </div>
+
+                <div class="radar-item full-span" id="radarTicketBox" style="display:none;">
+                  <div class="radar-item-content">
+                    <span class="radar-label">Ticket Linked</span>
                     <span class="radar-value ticket-badge" id="radarTicketId">—</span>
                   </div>
                 </div>
@@ -286,10 +330,7 @@
                   </span>
                   Live Dialogue
                 </div>
-                <button id="clearChatBtn" class="ghost-btn" aria-label="Clear conversation">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                  Clear
-                </button>
+                <button id="clearChatBtn" class="ghost-btn" aria-label="Clear conversation">Clear</button>
               </div>
 
               <div class="dialogue-scroll" id="dialogueContainer" role="log" aria-label="Conversation dialogue" aria-live="polite">
@@ -302,8 +343,8 @@
               </div>
             </div>
 
-          </div><!-- /sidebar -->
-        </div><!-- /console-layout -->
+          </div>
+        </div>
       </section>
 
       <!-- ── 2. SUPPORT TICKETS ── -->
@@ -311,18 +352,29 @@
         <div class="section-header">
           <div>
             <h1 class="section-title">Support Tickets</h1>
-            <p class="section-desc">Automatically opened by VoxDesk AI when callers report unresolved issues or grievances.</p>
+            <p class="section-desc">Org-scoped ticket workflow with live status, priority updates, and follow-up enrichment.</p>
           </div>
-          <button id="refreshTicketsBtn" class="btn btn-outline" aria-label="Refresh tickets">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
-            Refresh
-          </button>
+          <div class="toolbar-controls">
+            <input type="search" id="ticketSearchInput" class="text-input toolbar-input" placeholder="Search tickets…">
+            <select id="ticketStatusFilter" class="text-input toolbar-select" aria-label="Filter by status">
+              <option value="">All Statuses</option>
+              <option value="open">Open</option>
+              <option value="in_progress">In Progress</option>
+              <option value="resolved">Resolved</option>
+              <option value="closed">Closed</option>
+            </select>
+            <select id="ticketPriorityFilter" class="text-input toolbar-select" aria-label="Filter by priority">
+              <option value="">All Priorities</option>
+              <option value="urgent">Urgent</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+            <button id="refreshTicketsBtn" class="btn btn-outline" aria-label="Refresh tickets">Refresh</button>
+          </div>
         </div>
         <div class="tickets-grid" id="ticketsGrid" role="list" aria-label="Support tickets">
-          <div class="loading-state" role="status">
-            <span class="spinner" aria-hidden="true"></span>
-            Fetching tickets…
-          </div>
+          <div class="loading-state" role="status"><span class="spinner" aria-hidden="true"></span>Fetching tickets…</div>
         </div>
       </section>
 
@@ -331,52 +383,51 @@
         <div class="section-header">
           <div>
             <h1 class="section-title">Knowledge Base</h1>
-            <p class="section-desc">Add business rules, policies, and FAQs. VoxDesk retrieves these during calls to formulate answers.</p>
+            <p class="section-desc">Unicode-safe multilingual search (English, Hinglish, Hindi, Telugu) powering AI responses.</p>
+          </div>
+          <div class="toolbar-controls">
+            <button id="seedKnowledgeBtn" class="btn btn-outline" type="button">Load Sample Policies</button>
           </div>
         </div>
         <div class="knowledge-layout">
-          <!-- Add Form -->
           <div class="panel-card">
             <div class="panel-card-header">
-              <div class="panel-card-title">
-                <span class="panel-card-icon" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-                </span>
-                Add Knowledge Entry
-              </div>
+              <div class="panel-card-title" id="knowledgeFormTitle">Add Knowledge Entry</div>
+              <button type="button" class="ghost-btn" id="cancelEditDocBtn" style="display:none;">Cancel Edit</button>
             </div>
             <form id="addKnowledgeForm" class="form-stack" novalidate>
               <div class="form-field">
-                <label for="docTextInput" class="field-label">Knowledge text, policy, or FAQ</label>
-                <textarea id="docTextInput" rows="6" class="text-input text-area" placeholder="e.g. 'If a customer reports money was deducted but order was not placed, assure them an automated refund is initiated within 3–5 business days and file a priority ticket.'" aria-describedby="docTextHint"></textarea>
-                <span class="field-hint" id="docTextHint">This will be indexed and retrieved by the AI during live calls.</span>
+                <label for="docTitleInput" class="field-label">Title</label>
+                <input type="text" id="docTitleInput" class="text-input" placeholder="e.g. UPI Payment Reconciliation Policy">
               </div>
-              <button type="submit" class="btn btn-start" id="saveDocBtn">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                Index &amp; Store Document
-              </button>
+              <div class="form-field">
+                <label for="docCategoryInput" class="field-label">Category</label>
+                <select id="docCategoryInput" class="text-input">
+                  <option value="general">General</option>
+                  <option value="payments">Payments</option>
+                  <option value="orders">Orders &amp; Delivery</option>
+                  <option value="refunds">Refunds</option>
+                  <option value="account">Account &amp; Login</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="docTextInput" class="field-label">Policy / FAQ content</label>
+                <textarea id="docTextInput" rows="5" class="text-input text-area" placeholder="Write the business rule or FAQ the AI agent should cite during calls…"></textarea>
+              </div>
+              <button type="submit" class="btn btn-start" id="saveDocBtn">Index &amp; Store Document</button>
             </form>
           </div>
 
-          <!-- Knowledge List -->
           <div class="panel-card">
             <div class="panel-card-header">
-              <div class="panel-card-title">
-                <span class="panel-card-icon" aria-hidden="true">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/></svg>
-                </span>
-                Indexed Documents
+              <div class="panel-card-title">Indexed Documents</div>
+              <div class="toolbar-controls">
+                <input type="search" id="knowledgeSearchInput" class="text-input toolbar-input-sm" placeholder="Filter docs…">
+                <button id="refreshKnowledgeBtn" class="ghost-btn" type="button">Refresh</button>
               </div>
-              <button id="refreshKnowledgeBtn" class="ghost-btn" aria-label="Refresh knowledge base">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
-                Refresh
-              </button>
             </div>
             <div class="knowledge-list" id="knowledgeListContainer" role="list">
-              <div class="loading-state" role="status">
-                <span class="spinner" aria-hidden="true"></span>
-                Loading knowledge…
-              </div>
+              <div class="loading-state" role="status"><span class="spinner" aria-hidden="true"></span>Loading knowledge…</div>
             </div>
           </div>
         </div>
@@ -387,78 +438,106 @@
         <div class="section-header">
           <div>
             <h1 class="section-title">Call Transcripts</h1>
-            <p class="section-desc">Complete audit trail of all telephone and browser conversations.</p>
+            <p class="section-desc">Multi-turn session history with auto-generated summaries, intents, and sentiment.</p>
           </div>
-          <button id="refreshCallsBtn" class="btn btn-outline" aria-label="Refresh call transcripts">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 21h5v-5"/></svg>
-            Refresh
-          </button>
+          <button id="refreshCallsBtn" class="btn btn-outline" aria-label="Refresh call transcripts">Refresh</button>
         </div>
         <div class="calls-list" id="callsListContainer" role="list">
-          <div class="loading-state" role="status">
-            <span class="spinner" aria-hidden="true"></span>
-            Loading call sessions…
+          <div class="loading-state" role="status"><span class="spinner" aria-hidden="true"></span>Loading call sessions…</div>
+        </div>
+      </section>
+
+      <!-- ── 5. WHATSAPP OUTBOX ── -->
+      <section class="tab-panel" id="whatsapp-view" role="tabpanel" aria-labelledby="tab-whatsapp">
+        <div class="section-header">
+          <div>
+            <h1 class="section-title">WhatsApp Notification Outbox</h1>
+            <p class="section-desc">Audit trail of automated WhatsApp summaries triggered during support calls (dry-run safe).</p>
+          </div>
+          <button id="refreshWhatsappBtn" class="btn btn-outline" aria-label="Refresh WhatsApp logs">Refresh</button>
+        </div>
+        <div class="calls-list" id="whatsappListContainer" role="list">
+          <div class="loading-state" role="status"><span class="spinner" aria-hidden="true"></span>Loading WhatsApp logs…</div>
+        </div>
+      </section>
+
+      <!-- ── 6. ANALYTICS ── -->
+      <section class="tab-panel" id="analytics-view" role="tabpanel" aria-labelledby="tab-analytics">
+        <div class="section-header">
+          <div>
+            <h1 class="section-title">Operations Analytics</h1>
+            <p class="section-desc">Live metrics across calls, tickets, knowledge coverage, and customer sentiment.</p>
+          </div>
+          <button id="refreshAnalyticsBtn" class="btn btn-outline" type="button">Refresh</button>
+        </div>
+        <div class="kpi-grid" id="analyticsKpiGrid"></div>
+        <div class="analytics-grid">
+          <div class="panel-card">
+            <div class="panel-card-header"><div class="panel-card-title">Intent Distribution</div></div>
+            <div class="bar-chart" id="intentChart"></div>
+          </div>
+          <div class="panel-card">
+            <div class="panel-card-header"><div class="panel-card-title">Sentiment Breakdown</div></div>
+            <div class="bar-chart" id="sentimentChart"></div>
+          </div>
+          <div class="panel-card">
+            <div class="panel-card-header"><div class="panel-card-title">Ticket Status</div></div>
+            <div class="bar-chart" id="ticketStatusChart"></div>
+          </div>
+          <div class="panel-card">
+            <div class="panel-card-header"><div class="panel-card-title">Runtime Environment</div></div>
+            <div class="runtime-info-grid" id="analyticsRuntimeBox"></div>
           </div>
         </div>
       </section>
 
-    </main><!-- /content-area -->
-  </div><!-- /app-shell -->
+    </main>
+  </div>
 
   <!-- ═══════════════════════ SETTINGS MODAL ═══════════════════════ -->
   <dialog id="settingsModal" class="modal-dialog" aria-labelledby="settingsModalTitle">
     <div class="modal-surface">
       <div class="modal-top">
         <div class="modal-title-row">
-          <span class="modal-icon" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
-          </span>
-          <h2 class="modal-title" id="settingsModalTitle">Backend Settings</h2>
+          <h2 class="modal-title" id="settingsModalTitle">VoxDesk Settings</h2>
         </div>
-        <button id="closeSettingsBtn" class="modal-close-btn" aria-label="Close settings">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-        </button>
+        <button id="closeSettingsBtn" class="modal-close-btn" aria-label="Close settings">&times;</button>
       </div>
 
       <div class="modal-body">
         <div class="form-field">
           <label for="apiUrlInput" class="field-label">Backend API URL</label>
-          <input type="url" id="apiUrlInput" value="http://127.0.0.1:8088" class="text-input" placeholder="http://127.0.0.1:8088" autocomplete="off" spellcheck="false">
+          <input type="text" id="apiUrlInput" value="/api" class="text-input" placeholder="/api or http://127.0.0.1:8088" autocomplete="off" spellcheck="false">
         </div>
         <div class="form-field">
           <label for="apiTokenInput" class="field-label">API Token</label>
-          <input type="password" id="apiTokenInput" class="text-input" placeholder="Enter token from .env" autocomplete="current-password">
-          <span class="field-hint">Matches <code>VOICE_AGENT_API_TOKEN</code> in <code>.env</code> (default: voxdesk_secret_token_2026)</span>
+          <input type="password" id="apiTokenInput" class="text-input" placeholder="Enter VOICE_AGENT_API_TOKEN" autocomplete="current-password">
+          <span class="field-hint">Matches <code>VOICE_AGENT_API_TOKEN</code> in <code>.env</code></span>
         </div>
-
-        <!-- Theme setting inside modal -->
+        <label class="toggle-row">
+          <input type="checkbox" id="browserVoiceFallbackToggle" checked>
+          <span>Enable browser voice fallback when server TTS is <code>silent</code></span>
+        </label>
+        <div class="runtime-preview" id="settingsRuntimePreview">Click "Test Connection" to inspect live backend runtime.</div>
         <div class="form-field">
           <label class="field-label">Interface Theme</label>
           <div class="theme-options" role="group" aria-label="Theme selection">
-            <button class="theme-opt-btn" data-theme-val="dark" aria-pressed="true" id="themeOptDark">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-              Dark
-            </button>
-            <button class="theme-opt-btn" data-theme-val="light" aria-pressed="false" id="themeOptLight">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
-              Light
-            </button>
-            <button class="theme-opt-btn" data-theme-val="system" aria-pressed="false" id="themeOptSystem">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></svg>
-              System
-            </button>
+            <button class="theme-opt-btn" data-theme-val="dark" aria-pressed="true" id="themeOptDark" type="button">Dark</button>
+            <button class="theme-opt-btn" data-theme-val="light" aria-pressed="false" id="themeOptLight" type="button">Light</button>
+            <button class="theme-opt-btn" data-theme-val="system" aria-pressed="false" id="themeOptSystem" type="button">System</button>
           </div>
         </div>
       </div>
 
-      <div class="modal-footer">
-        <button id="saveSettingsBtn" class="btn btn-start">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-          Save &amp; Connect
-        </button>
+      <div class="modal-footer" style="gap:10px;">
+        <button id="testConnectionBtn" class="btn btn-outline" type="button">Test Connection</button>
+        <button id="saveSettingsBtn" class="btn btn-start" type="button">Save &amp; Connect</button>
       </div>
     </div>
   </dialog>
+
+  <!-- Toast notifications -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
   <!-- Hidden audio player -->
   <audio id="ttsAudioPlayer" style="display:none;" aria-hidden="true"></audio>
