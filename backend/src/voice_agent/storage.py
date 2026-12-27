@@ -1,4 +1,5 @@
 import json
+import os
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -8,6 +9,7 @@ from uuid import uuid4
 
 from voice_agent.domain import CallSession, KnowledgeHit, Ticket
 from voice_agent.knowledge import STOPWORDS, TOKEN_RE, rank_document, tokenize
+from voice_agent.vector_store import EmbeddingProvider, cosine_similarity, create_embedding_provider
 
 VALID_TICKET_STATUSES = ("open", "in_progress", "resolved", "closed")
 VALID_TICKET_PRIORITIES = ("low", "medium", "high", "urgent")
@@ -18,8 +20,9 @@ def utc_now_iso() -> str:
 
 
 class SQLiteStore:
-    def __init__(self, db_path: str | Path) -> None:
+    def __init__(self, db_path: str | Path, embedding_provider: EmbeddingProvider | None = None) -> None:
         self.db_path = Path(db_path)
+        self.embedding_provider = embedding_provider or create_embedding_provider()
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -103,11 +106,31 @@ class SQLiteStore:
                     created_at TEXT
                 );
 
+                CREATE TABLE IF NOT EXISTS knowledge_embeddings (
+                    document_id TEXT PRIMARY KEY,
+                    organization_id TEXT NOT NULL,
+                    embedding_json TEXT NOT NULL,
+                    model TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS users (
+                    id TEXT PRIMARY KEY,
+                    organization_id TEXT NOT NULL,
+                    email TEXT UNIQUE NOT NULL,
+                    name TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    created_at TEXT
+                );
+
                 CREATE INDEX IF NOT EXISTS idx_knowledge_org ON knowledge_documents(organization_id);
+                CREATE INDEX IF NOT EXISTS idx_knowledge_emb_org ON knowledge_embeddings(organization_id);
                 CREATE INDEX IF NOT EXISTS idx_calls_org ON calls(organization_id);
                 CREATE INDEX IF NOT EXISTS idx_turns_call ON call_turns(call_id);
                 CREATE INDEX IF NOT EXISTS idx_tickets_org ON tickets(organization_id);
                 CREATE INDEX IF NOT EXISTS idx_whatsapp_org ON whatsapp_messages(organization_id);
+                CREATE INDEX IF NOT EXISTS idx_users_org ON users(organization_id);
                 """
             )
             # Upgrade legacy SQLite databases created before v0.2 columns existed.
@@ -142,6 +165,7 @@ class SQLiteStore:
     ) -> str:
         document_id = f"DOC-{uuid4().hex[:8].upper()}"
         now = utc_now_iso()
+        vec = self.embedding_provider.embed(f"{title or ''} {text}".strip())
         with self._connect() as connection:
             connection.execute(
                 """
@@ -149,6 +173,13 @@ class SQLiteStore:
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 (document_id, organization_id, title, category or "general", text, now),
+            )
+            connection.execute(
+                """
+                INSERT OR REPLACE INTO knowledge_embeddings (document_id, organization_id, embedding_json, model)
+                VALUES (?, ?, ?, ?)
+                """,
+                (document_id, organization_id, json.dumps(vec), type(self.embedding_provider).__name__),
             )
         return document_id
 
@@ -169,9 +200,17 @@ class SQLiteStore:
             new_text = text if text is not None else existing["text"]
             new_title = title if title is not None else existing["title"]
             new_category = category if category is not None else existing["category"]
+            vec = self.embedding_provider.embed(f"{new_title or ''} {new_text}".strip())
             connection.execute(
                 "UPDATE knowledge_documents SET title = ?, category = ?, text = ? WHERE id = ?",
                 (new_title, new_category, new_text, document_id),
+            )
+            connection.execute(
+                """
+                INSERT OR REPLACE INTO knowledge_embeddings (document_id, organization_id, embedding_json, model)
+                VALUES (?, ?, ?, ?)
+                """,
+                (document_id, existing["organization_id"], json.dumps(vec), type(self.embedding_provider).__name__),
             )
         return {
             "id": document_id,
@@ -184,6 +223,7 @@ class SQLiteStore:
 
     def delete_knowledge(self, document_id: str) -> bool:
         with self._connect() as connection:
+            connection.execute("DELETE FROM knowledge_embeddings WHERE document_id = ?", (document_id,))
             cursor = connection.execute(
                 "DELETE FROM knowledge_documents WHERE id = ?",
                 (document_id,),
@@ -238,32 +278,55 @@ class SQLiteStore:
 
     def search_knowledge(self, organization_id: str, query: str, limit: int = 3) -> list[KnowledgeHit]:
         query_tokens = tokenize(query)
-        if not query_tokens:
-            return []
         raw_query_tokens = {tok.lower() for tok in TOKEN_RE.findall(query) if tok.lower() not in STOPWORDS}
+        q_vec = self.embedding_provider.embed(query) if query.strip() else []
 
         with self._connect() as connection:
             rows = connection.execute(
-                "SELECT id, title, category, text FROM knowledge_documents WHERE organization_id = ?",
+                """
+                SELECT d.id, d.title, d.category, d.text, e.embedding_json
+                FROM knowledge_documents d
+                LEFT JOIN knowledge_embeddings e ON e.document_id = d.id
+                WHERE d.organization_id = ?
+                """,
                 (organization_id,),
             ).fetchall()
 
         ranked: list[tuple[float, KnowledgeHit]] = []
         for row in rows:
-            score, raw_rank = rank_document(query_tokens, row["text"], row["title"], raw_query_tokens)
-            if score > 0:
-                ranked.append(
-                    (
-                        raw_rank,
-                        KnowledgeHit(
-                            document_id=row["id"],
-                            text=row["text"],
-                            score=score,
-                            title=row["title"],
-                            category=row["category"] or "general",
-                        ),
-                    )
+            lex_score, lex_rank = rank_document(query_tokens, row["text"], row["title"], raw_query_tokens)
+            vec_score = 0.0
+            if q_vec:
+                emb_raw = row["embedding_json"]
+                if emb_raw:
+                    try:
+                        vec_score = cosine_similarity(q_vec, json.loads(emb_raw))
+                    except Exception:
+                        vec_score = 0.0
+                else:
+                    doc_vec = self.embedding_provider.embed(f"{row['title'] or ''} {row['text']}".strip())
+                    vec_score = cosine_similarity(q_vec, doc_vec)
+            # Hybrid ranking: lexical/synonym precision + semantic vector similarity
+            if lex_rank > 0:
+                combined = 0.65 * lex_rank + 0.35 * vec_score
+                display = round(min(1.0, max(lex_score, combined)), 4)
+            elif vec_score >= 0.42:
+                combined = vec_score * 0.7
+                display = round(combined, 4)
+            else:
+                continue
+            ranked.append(
+                (
+                    combined,
+                    KnowledgeHit(
+                        document_id=row["id"],
+                        text=row["text"],
+                        score=display,
+                        title=row["title"],
+                        category=row["category"] or "general",
+                    ),
                 )
+            )
         ranked.sort(key=lambda item: item[0], reverse=True)
         return [hit for _rank, hit in ranked[:limit]]
 
@@ -663,6 +726,123 @@ class SQLiteStore:
             }
             for row in rows
         ]
+
+    # ─── USERS & RBAC ─────────────────────────────────────────────────
+
+    def create_user(
+        self,
+        organization_id: str,
+        email: str,
+        name: str,
+        role: str,
+        password_hash: str,
+    ) -> dict:
+        user_id = f"USR-{uuid4().hex[:8].upper()}"
+        now = utc_now_iso()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO users (id, organization_id, email, name, role, password_hash, is_active, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+                """,
+                (user_id, organization_id, email.lower(), name, role, password_hash, now),
+            )
+        return {
+            "id": user_id,
+            "organization_id": organization_id,
+            "email": email.lower(),
+            "name": name,
+            "role": role,
+            "is_active": True,
+            "created_at": now,
+        }
+
+    def get_user_by_email(self, email: str) -> dict | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT id, organization_id, email, name, role, password_hash, is_active, created_at FROM users WHERE email = ?",
+                (email.lower(),),
+            ).fetchone()
+        if not row:
+            return None
+        return {
+            "id": row["id"],
+            "organization_id": row["organization_id"],
+            "email": row["email"],
+            "name": row["name"],
+            "role": row["role"],
+            "password_hash": row["password_hash"],
+            "is_active": bool(row["is_active"]),
+            "created_at": row["created_at"],
+        }
+
+    def get_user_by_id(self, user_id: str) -> dict | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT id, organization_id, email, name, role, is_active, created_at FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+        if not row:
+            return None
+        return {
+            "id": row["id"],
+            "organization_id": row["organization_id"],
+            "email": row["email"],
+            "name": row["name"],
+            "role": row["role"],
+            "is_active": bool(row["is_active"]),
+            "created_at": row["created_at"],
+        }
+
+    def list_users(self, organization_id: str | None = None) -> list[dict]:
+        with self._connect() as connection:
+            if organization_id:
+                rows = connection.execute(
+                    "SELECT id, organization_id, email, name, role, is_active, created_at FROM users WHERE organization_id = ? ORDER BY rowid DESC",
+                    (organization_id,),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    "SELECT id, organization_id, email, name, role, is_active, created_at FROM users ORDER BY rowid DESC"
+                ).fetchall()
+        return [
+            {
+                "id": row["id"],
+                "organization_id": row["organization_id"],
+                "email": row["email"],
+                "name": row["name"],
+                "role": row["role"],
+                "is_active": bool(row["is_active"]),
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+
+    def count_users(self) -> int:
+        with self._connect() as connection:
+            row = connection.execute("SELECT COUNT(*) AS cnt FROM users").fetchone()
+        return int(row["cnt"]) if row else 0
+
+    def update_user(
+        self,
+        user_id: str,
+        *,
+        role: str | None = None,
+        is_active: bool | None = None,
+        name: str | None = None,
+    ) -> dict | None:
+        with self._connect() as connection:
+            row = connection.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+            if not row:
+                return None
+            new_role = role if role is not None else row["role"]
+            new_active = (1 if is_active else 0) if is_active is not None else row["is_active"]
+            new_name = name if name is not None else row["name"]
+            connection.execute(
+                "UPDATE users SET role = ?, is_active = ?, name = ? WHERE id = ?",
+                (new_role, new_active, new_name, user_id),
+            )
+        return self.get_user_by_id(user_id)
 
     # ─── ANALYTICS ────────────────────────────────────────────────────
 

@@ -61,7 +61,7 @@
           </svg>
         </div>
         <div class="brand-info">
-          <div class="brand-name">VoxDesk <span class="brand-version">v0.2.0</span></div>
+          <div class="brand-name">VoxDesk <span class="brand-version">v0.3.0</span></div>
           <div class="brand-tagline">AI Voice Agent Operations Platform</div>
         </div>
       </div>
@@ -71,6 +71,8 @@
           <span class="status-dot" id="statusDot"></span>
           <span id="serverStatusText">Connecting…</span>
         </div>
+
+        <button class="session-meta-pill" id="authUserBadge" type="button" title="Account / Auth mode">API Token</button>
 
         <div class="org-field" title="Organization ID">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
@@ -218,6 +220,8 @@
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" x2="2" y1="2" y2="22"/></svg>
                   End Call
                 </button>
+                <button id="sttUploadBtn" class="btn btn-outline" type="button" title="Upload audio file for server-side Faster-Whisper STT">Upload Audio (STT)</button>
+                <input id="sttFileInput" type="file" accept="audio/*" style="display:none;">
               </div>
             </div>
 
@@ -422,10 +426,12 @@
             <div class="panel-card-header">
               <div class="panel-card-title">Indexed Documents</div>
               <div class="toolbar-controls">
-                <input type="search" id="knowledgeSearchInput" class="text-input toolbar-input-sm" placeholder="Filter docs…">
+                <input type="search" id="knowledgeSearchInput" class="text-input toolbar-input-sm" placeholder="Semantic search…">
+                <button id="semanticSearchBtn" class="ghost-btn" type="button">Vector Search</button>
                 <button id="refreshKnowledgeBtn" class="ghost-btn" type="button">Refresh</button>
               </div>
             </div>
+            <div class="runtime-preview" id="semanticSearchMeta" style="display:none;margin-bottom:10px;"></div>
             <div class="knowledge-list" id="knowledgeListContainer" role="list">
               <div class="loading-state" role="status"><span class="spinner" aria-hidden="true"></span>Loading knowledge…</div>
             </div>
@@ -519,6 +525,18 @@
           <span>Enable browser voice fallback when server TTS is <code>silent</code></span>
         </label>
         <div class="runtime-preview" id="settingsRuntimePreview">Click "Test Connection" to inspect live backend runtime.</div>
+        <div class="form-field" style="border-top:1px solid var(--border-subtle);padding-top:12px;">
+          <label class="field-label">User Account (JWT / RBAC)</label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <input type="email" id="authEmailInput" class="text-input" placeholder="admin@company.com">
+            <input type="password" id="authPasswordInput" class="text-input" placeholder="Password (min 6 chars)">
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+            <button id="authLoginBtn" class="btn btn-outline" type="button">Sign In (JWT)</button>
+            <button id="authRegisterBtn" class="btn btn-outline" type="button">Register / Bootstrap Admin</button>
+            <button id="authLogoutBtn" class="btn-danger-ghost" type="button" style="display:none;">Sign Out</button>
+          </div>
+        </div>
         <div class="form-field">
           <label class="field-label">Interface Theme</label>
           <div class="theme-options" role="group" aria-label="Theme selection">

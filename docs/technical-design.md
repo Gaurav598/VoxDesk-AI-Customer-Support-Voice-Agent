@@ -1,49 +1,40 @@
-# Technical Design (`v0.2.0`)
+# Technical Design (`v0.3.0`)
 
 ## Goal
 
-Build a local-first AI customer support voice-agent operations platform. It handles multi-turn support conversations, searches multilingual organization knowledge, generates structured agent decisions, creates and enriches support tickets, persists dry-run WhatsApp summaries, exposes analytics, and provides an operational web console.
+Provide a modular, production-ready AI customer support voice-agent platform covering live PSTN WebSocket audio streaming, webhook signature verification, JWT/RBAC authentication, CORS allowlisting, rate limiting, hybrid/vector knowledge retrieval (SQLite, ChromaDB, Postgres/pgvector), server-side Faster-Whisper STT, multi-turn ticket workflows, WhatsApp dry-run auditing, and analytics.
 
-## Architecture
+## Core modules (`backend/src/voice_agent/`)
 
-Core services and storage are isolated from external LLM, speech, telephony, and messaging providers so the full loop runs locally and deterministically without telecom credentials.
+- `api.py`: Production FastAPI/Uvicorn ASGI application hosting REST endpoints (delegating to `JsonRouter`), Swagger `/docs`, explicit `CORSMiddleware` allowlist, multipart STT uploads (`/stt/transcribe/upload`, `/calls/voice-turn/upload`), and bidirectional PSTN WebSockets (`/ws/telephony/exotel`, `/ws/telephony/plivo`).
+- `local_server.py`: `JsonRouter` + optional zero-dependency `ThreadingHTTPServer` implementing RBAC permission checks, rate limiting, webhook verification, REST CRUD, semantic search, base64 STT, TTS synthesis, and `/browser-call`.
+- `security.py`: Salted PBKDF2-HMAC-SHA256 password hashing, pure-stdlib HS256 JWT creation/verification, `Principal` & RBAC matrix (`admin`, `agent`, `viewer`), `X-Voice-Agent-Token` backward compatibility, `cors_origin_header()`, and thread-safe sliding-window `RateLimiter`.
+- `telephony.py`: `ExotelAdapter` and `PlivoAdapter` parsers, `verify_exotel_signature()`, `verify_plivo_signature()` (V2 & V3 HMAC-SHA256), and `build_stream_xml()`.
+- `pstn_bridge.py`: Pure-stdlib G.711 mu-law ↔ PCM16 codec, WAV framing, RMS energy silence detection, and `PSTNMediaBridge` handling `connected`, `start`, `media`, `dtmf`, `transcript`, `flush`, and `stop` frames.
+- `vector_store.py`: `HashEmbeddingProvider` (offline multilingual 64-dim L2-normalized n-gram + canonical token vector), `OllamaEmbeddingProvider` (`/api/embeddings`), cosine similarity, `ChromaVectorStore` HTTP REST client, and `format_pgvector_literal()`.
+- `storage.py`: `SQLiteStore` (WAL, foreign keys, indexes, legacy `ALTER TABLE` auto-migration, `users`, `knowledge_embeddings`, hybrid lexical+vector ranking).
+- `postgres_store.py`: `PostgresStore` (`psycopg` optional extra) matching `SQLiteStore` API with native `pgvector` cosine distance `<=>` queries (`build_pgvector_query()`).
+- `stt.py`: `FasterWhisperTranscriber` supporting `transcribe_file()` and `transcribe_bytes()` with availability detection (`is_faster_whisper_installed()`).
+- `platform.py`, `llm.py`, `knowledge.py`, `domain.py`, `tts_engine.py`: Core multi-turn orchestration, knowledge-grounded multilingual fallback + Ollama client, entity/sentiment/priority extraction, and pluggable TTS (`fish`, `fish_local`, `chatterbox`, `macos`, `silent`).
 
-## Core components
+## Storage backends
 
-- `domain.py`: immutable/typed domain models (`CallSession`, `KnowledgeHit`, `AgentDecision`, `Ticket`, `ActionType`, `CallMode`).
-- `knowledge.py`: Unicode-aware tokenizer (Latin, digits, Devanagari, Telugu), stopword filtering, cross-lingual synonym map, `rank_document()` (display score capped to `[0, 1]`, uncapped tie-breaker favoring exact token matches), and `InMemoryKnowledgeBase`.
-- `storage.py`: `SQLiteStore` with WAL mode, foreign keys, indexes, legacy `ALTER TABLE` auto-migration, CRUD for `knowledge_documents`, `calls`, `call_turns`, `tickets`, `whatsapp_messages`, and analytics aggregation.
-- `llm.py`: `LLMClient` protocol with `OllamaLLMClient` (`/api/generate` JSON mode), `RuleBasedFallbackLLM` (knowledge-grounded replies, Hindi/Hinglish/Telugu responses, multi-turn follow-up handling, broad intents), `extract_entities()`, `detect_sentiment()`, and `sanitize_decision()`.
-- `platform.py`: `PlatformService` coordinating stateful multi-turn sessions (`call_id`), single-ticket-per-call enrichment, WhatsApp dry-run persistence, call closure summaries, idempotent demo policy seeding (`POST /demo/seed`), CRUD operations, and runtime metadata.
-- `local_server.py`: `JsonRouter` + `ThreadingHTTPServer` providing dependency-free routing, constant-time token auth (`hmac.compare_digest`), 2 MiB payload limit, structured JSON errors, CORS (`GET`/`POST`/`PATCH`/`DELETE`/`OPTIONS`), `X-VoxDesk-TTS-Provider` header, and `/browser-call`.
-- `api.py`: FastAPI app factory synced to `PlatformService` and `SQLiteStore`.
-- `tts_engine.py`: `fish`, `fish_local`, `chatterbox`, `macos` (macOS only), and `silent` (default on Linux/Windows/Docker) engines.
-- `stt.py`, `tts.py`, `telephony.py`, `whatsapp.py`: provider adapter boundaries (`FasterWhisperTranscriber`, `PiperSynthesizer`, `ExotelAdapter`, `DryRunWhatsAppClient`).
-- `frontend/`: static dashboard served by `nginx:alpine` with `/api/` reverse proxy, security headers, gzip, Voice Console (real mic `AnalyserNode` waveform + browser voice fallback), Tickets, Knowledge Base, Transcripts, WhatsApp Outbox, and Analytics tabs.
+- **SQLite (default)**: `knowledge_documents`, `knowledge_embeddings`, `calls`, `call_turns`, `tickets`, `whatsapp_messages`, `users`.
+- **Postgres (`DB_BACKEND=postgres`)**: Equivalent relational tables plus `knowledge_vectors (embedding vector(dim))` when `pgvector` extension is enabled.
+- **ChromaDB (`VECTOR_BACKEND=chroma`)**: Mirrors KB upserts/deletes/queries over REST with graceful fallback to SQLite hybrid retrieval if unreachable.
 
-## Storage schema (`SQLiteStore`)
+## Security model
 
-- `knowledge_documents`: `id`, `organization_id`, `title`, `category`, `text`, `created_at`
-- `calls`: `id`, `organization_id`, `caller_phone`, `mode`, `language`, `status`, `intent`, `sentiment`, `confidence`, `summary`, `metadata_json`, `created_at`, `ended_at`
-- `call_turns`: `id`, `call_id`, `speaker`, `text`, `created_at`
-- `tickets`: `id`, `organization_id`, `caller_phone`, `title`, `description`, `call_id`, `status`, `priority`, `created_at`, `updated_at`
-- `whatsapp_messages`: `id`, `organization_id`, `call_id`, `ticket_id`, `to_phone`, `body`, `dry_run`, `created_at`
+- Passwords stored using PBKDF2-HMAC-SHA256 (`200,000` iterations, random 16-byte salt).
+- JWT signed with HS256 using `AUTH_JWT_SECRET` (ephemeral random secret generated per process when unset for local dev; always set `AUTH_JWT_SECRET` in production).
+- First registered user bootstraps as `admin`; subsequent registrations require an `admin` principal.
+- `X-Voice-Agent-Token` remains supported as a service-admin token for automation and backward compatibility.
+- CORS uses explicit allowlist (`CORS_ALLOWED_ORIGINS`); `Vary: Origin` added on dynamic origin responses.
+- Sliding-window rate limiting enforces separate `api` and tighter `auth` (`20 req/window`) buckets.
 
-Indexes exist on `organization_id` and `call_id` columns for fast org-scoped lookups.
+## External deployment prerequisites
 
-## Multi-turn flow
-
-1. Client calls `POST /calls/turn` with optional `call_id`.
-2. `PlatformService` loads prior transcript, entities, citations, and any linked ticket for that `call_id`.
-3. `SQLiteStore.search_knowledge()` retrieves top matching org documents using Unicode/synonym ranking.
-4. `LLMClient.decide()` produces an `AgentDecision` (reply, intent, topic, sentiment, priority, confidence, entities, citations, actions).
-5. Existing ticket is updated on follow-ups rather than duplicated; new issues create a ticket and record a dry-run WhatsApp notification.
-6. `POST /calls/{id}/end` marks the session `completed` and stores a structured call summary.
-
-## External / production roadmap
-
-- Live telephony audio bridge (Exotel/Plivo WebSocket streaming + webhook signature verification).
-- Live WhatsApp Cloud API or Exotel WhatsApp delivery.
-- User authentication/RBAC, per-origin CORS allowlist, and rate limiting.
-- Server-side STT upload/streaming (`faster-whisper`) and neural TTS hosting.
-- Postgres + pgvector/Chroma migration when scaling beyond single-node SQLite (`docker-compose.yml` already provides `postgres:18-alpine` and `redis:8-alpine` under the `infra` profile).
+- Provision carrier numbers and configure WSS TLS termination pointing to `/ws/telephony/exotel` or `/ws/telephony/plivo`.
+- Set `EXOTEL_WEBHOOK_SECRET` / `PLIVO_AUTH_TOKEN`, `EXOTEL_DRY_RUN=false` / `PLIVO_DRY_RUN=false`.
+- Set `AUTH_REQUIRED=true`, strong `AUTH_JWT_SECRET`, and `CORS_ALLOWED_ORIGINS` for public deployments.
+- Install optional packages (`pip install -e '.[audio,postgres]'`) when enabling Faster-Whisper STT or Postgres/pgvector.

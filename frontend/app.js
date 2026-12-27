@@ -6,6 +6,8 @@
   const state = {
     apiUrl: localStorage.getItem("voxdesk_api_url") || defaultApiUrl(),
     apiToken: localStorage.getItem("voxdesk_api_token") || "voxdesk_secret_token_2026",
+    jwtToken: localStorage.getItem("voxdesk_jwt_token") || "",
+    user: null,
     orgId: localStorage.getItem("voxdesk_org_id") || "demo-org",
     callerPhone: localStorage.getItem("voxdesk_caller_phone") || "+91 98765 43210",
     theme: localStorage.getItem("voxdesk_theme") || "system",
@@ -37,6 +39,7 @@
   const globalAlertText = $("globalAlertText");
   const alertSettingsBtn = $("alertSettingsBtn");
   const orgIdInput = $("orgIdInput");
+  const authUserBadge = $("authUserBadge");
   const themeToggleBtn = $("themeToggleBtn");
   const toastContainer = $("toastContainer");
 
@@ -45,6 +48,8 @@
   const callLanguage = $("callLanguage");
   const startCallBtn = $("startCallBtn");
   const endCallBtn = $("endCallBtn");
+  const sttUploadBtn = $("sttUploadBtn");
+  const sttFileInput = $("sttFileInput");
   const newSessionBtn = $("newSessionBtn");
   const textTurnInput = $("textTurnInput");
   const sendTurnBtn = $("sendTurnBtn");
@@ -93,6 +98,8 @@
   const saveDocBtn = $("saveDocBtn");
   const cancelEditDocBtn = $("cancelEditDocBtn");
   const knowledgeSearchInput = $("knowledgeSearchInput");
+  const semanticSearchBtn = $("semanticSearchBtn");
+  const semanticSearchMeta = $("semanticSearchMeta");
   const knowledgeListContainer = $("knowledgeListContainer");
   const seedKnowledgeBtn = $("seedKnowledgeBtn");
 
@@ -115,6 +122,11 @@
   const testConnectionBtn = $("testConnectionBtn");
   const apiUrlInput = $("apiUrlInput");
   const apiTokenInput = $("apiTokenInput");
+  const authEmailInput = $("authEmailInput");
+  const authPasswordInput = $("authPasswordInput");
+  const authLoginBtn = $("authLoginBtn");
+  const authRegisterBtn = $("authRegisterBtn");
+  const authLogoutBtn = $("authLogoutBtn");
   const browserVoiceFallbackToggle = $("browserVoiceFallbackToggle");
   const settingsRuntimePreview = $("settingsRuntimePreview");
 
@@ -197,18 +209,47 @@
   // ─── HTTP ─────────────────────────────────────────────────────────
   async function apiFetch(endpoint, options = {}) {
     const url = state.apiUrl.replace(/\/+$/, "") + endpoint;
+    const isFormData = options.body instanceof FormData;
     const headers = {
-      "Content-Type": "application/json",
-      ...(state.apiToken ? { "X-Voice-Agent-Token": state.apiToken } : {}),
+      ...(isFormData ? {} : { "Content-Type": "application/json" }),
+      ...(state.jwtToken
+        ? { Authorization: `Bearer ${state.jwtToken}` }
+        : state.apiToken
+          ? { "X-Voice-Agent-Token": state.apiToken }
+          : {}),
       ...(options.headers || {}),
     };
     const response = await fetch(url, { ...options, headers });
     if (response.status === 401) {
-      showGlobalAlert("API token rejected (401). Update VOICE_AGENT_API_TOKEN in Settings to match your .env.");
+      showGlobalAlert("Authentication rejected (401). Sign in with JWT or update VOICE_AGENT_API_TOKEN in Settings.");
+    } else if (response.status === 403) {
+      showToast("Permission denied (403) for your RBAC role.", "error");
+    } else if (response.status === 429) {
+      showToast("Rate limit reached (429). Please wait a moment.", "error");
     } else if (response.ok && endpoint !== "/health") {
       hideGlobalAlert();
     }
     return response;
+  }
+
+  async function loadCurrentUser() {
+    try {
+      const res = await apiFetch("/auth/me", { method: "GET" });
+      if (!res.ok) return;
+      state.user = await res.json();
+      if (authUserBadge) {
+        authUserBadge.textContent =
+          state.user.auth_type === "jwt"
+            ? `${state.user.email} (${state.user.role})`
+            : `API Token (${state.user.role})`;
+        authUserBadge.classList.toggle("active", state.user.auth_type === "jwt");
+      }
+      if (authLogoutBtn) {
+        authLogoutBtn.style.display = state.jwtToken ? "inline-flex" : "none";
+      }
+    } catch {
+      // Ignore quietly during initial offline state
+    }
   }
 
   async function pingBackend() {
@@ -239,16 +280,18 @@
   function renderRuntimeInfo() {
     const info = state.lastRuntime;
     if (!info) return;
-    const summaryText = `v${info.version} | LLM: ${info.llm_runtime} | TTS: ${info.tts_provider} | Storage: ${info.storage} | WhatsApp dry-run: ${info.whatsapp_dry_run}`;
+    const summaryText = `v${info.version} | LLM: ${info.llm_runtime} | DB: ${info.storage} | Vector: ${info.vector_backend} | TTS: ${info.tts_provider} | STT: ${info.stt_available ? "ready" : "optional"}`;
     if (settingsRuntimePreview) settingsRuntimePreview.textContent = summaryText;
     if (analyticsRuntimeBox) {
       analyticsRuntimeBox.innerHTML = [
         ["Version", `v${info.version}`],
         ["LLM Runtime", info.llm_runtime],
+        ["DB Backend", info.storage],
+        ["Vector Search", `${info.vector_backend} (${info.embedding_provider})`],
         ["TTS Provider", info.tts_provider],
-        ["Storage", info.storage],
-        ["WhatsApp Mode", info.whatsapp_dry_run ? "Dry Run" : "Live"],
-        ["Exotel Mode", info.exotel_dry_run ? "Dry Run" : "Live"],
+        ["Server STT", info.stt_available ? `${info.stt_provider} (ready)` : "not installed (.[audio])"],
+        ["Auth / Users", `${info.auth_required ? "JWT Required" : "Token / JWT"} (${info.user_count || 0} users)`],
+        ["PSTN WS", (info.telephony_ws_endpoints || []).join(", ") || "—"],
       ]
         .map(
           ([k, v]) => `
@@ -264,6 +307,7 @@
   // ─── DATA LOADING ─────────────────────────────────────────────────
   async function loadAllData() {
     await Promise.allSettled([
+      loadCurrentUser(),
       loadRuntimeInfo(),
       loadTickets(),
       loadKnowledge(),
@@ -1187,7 +1231,126 @@
     ticketSearchInput?.addEventListener("input", loadTickets);
     ticketStatusFilter?.addEventListener("change", loadTickets);
     ticketPriorityFilter?.addEventListener("change", loadTickets);
-    knowledgeSearchInput?.addEventListener("input", loadKnowledge);
+    knowledgeSearchInput?.addEventListener("input", () => {
+      if (semanticSearchMeta) semanticSearchMeta.style.display = "none";
+      loadKnowledge();
+    });
+
+    semanticSearchBtn?.addEventListener("click", async () => {
+      const q = (knowledgeSearchInput?.value || "").trim();
+      if (!q) {
+        showToast("Enter a query to run vector search.", "info");
+        return;
+      }
+      try {
+        const res = await apiFetch(
+          `/knowledge/search?organization_id=${encodeURIComponent(state.orgId)}&q=${encodeURIComponent(q)}&limit=5`
+        );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const hits = data.hits || [];
+        if (semanticSearchMeta) {
+          semanticSearchMeta.style.display = "block";
+          semanticSearchMeta.textContent = `Retrieval mode: ${data.retrieval_mode} | ${hits.length} semantic hit(s) for "${q}"`;
+        }
+        renderKnowledge(hits.map((h) => ({ id: h.document_id, title: `${h.title || h.document_id} (score ${h.score})`, category: h.category, text: h.text })));
+      } catch (err) {
+        showToast(`Vector search failed: ${err.message}`, "error");
+      }
+    });
+
+    sttUploadBtn?.addEventListener("click", () => sttFileInput?.click());
+    sttFileInput?.addEventListener("change", async () => {
+      const file = sttFileInput.files?.[0];
+      sttFileInput.value = "";
+      if (!file) return;
+      sttUploadBtn.disabled = true;
+      try {
+        const form = new FormData();
+        form.append("file", file);
+        form.append("organization_id", state.orgId);
+        form.append("caller_phone", state.callerPhone);
+        form.append("language", callLanguage.value);
+        if (state.activeCallId) form.append("call_id", state.activeCallId);
+        const res = await apiFetch("/calls/voice-turn/upload", { method: "POST", body: form });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showToast(data.detail || data.error || `STT failed (${res.status})`, "error");
+          return;
+        }
+        appendMessage("customer", data.transcript || "(audio)");
+        appendMessage("agent", data.reply);
+        if (data.call_id && !state.activeCallId) {
+          state.activeCallId = data.call_id;
+          startCallTimer();
+        }
+        showToast(`Transcribed & replied (${data.intent})`, "success");
+        loadCalls();
+        loadTickets();
+        loadAnalytics();
+      } catch (err) {
+        showToast(`STT upload failed: ${err.message}`, "error");
+      } finally {
+        sttUploadBtn.disabled = false;
+      }
+    });
+
+    authLoginBtn?.addEventListener("click", async () => {
+      const email = authEmailInput.value.trim();
+      const password = authPasswordInput.value;
+      if (!email || !password) {
+        showToast("Enter email and password.", "error");
+        return;
+      }
+      const res = await apiFetch("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || `Login failed (${res.status})`, "error");
+        return;
+      }
+      state.jwtToken = data.access_token;
+      localStorage.setItem("voxdesk_jwt_token", state.jwtToken);
+      showToast(`Signed in as ${data.user.email} (${data.user.role})`, "success");
+      loadAllData();
+    });
+
+    authRegisterBtn?.addEventListener("click", async () => {
+      const email = authEmailInput.value.trim();
+      const password = authPasswordInput.value;
+      if (!email || !password) {
+        showToast("Enter email and password (min 6 chars).", "error");
+        return;
+      }
+      const res = await apiFetch("/auth/register", {
+        method: "POST",
+        body: JSON.stringify({ organization_id: state.orgId, email, password, role: "agent" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data.error || `Register failed (${res.status})`, "error");
+        return;
+      }
+      state.jwtToken = data.access_token;
+      localStorage.setItem("voxdesk_jwt_token", state.jwtToken);
+      showToast(`Registered ${data.user.email} (${data.user.role})`, "success");
+      loadAllData();
+    });
+
+    authLogoutBtn?.addEventListener("click", () => {
+      state.jwtToken = "";
+      state.user = null;
+      localStorage.removeItem("voxdesk_jwt_token");
+      authLogoutBtn.style.display = "none";
+      if (authUserBadge) {
+        authUserBadge.textContent = "API Token";
+        authUserBadge.classList.remove("active");
+      }
+      showToast("Signed out of JWT session", "info");
+      loadCurrentUser();
+    });
 
     $("refreshTicketsBtn")?.addEventListener("click", loadTickets);
     $("refreshKnowledgeBtn")?.addEventListener("click", loadKnowledge);
@@ -1205,6 +1368,7 @@
     };
     openSettingsBtn.addEventListener("click", openModal);
     alertSettingsBtn?.addEventListener("click", openModal);
+    authUserBadge?.addEventListener("click", openModal);
     closeSettingsBtn.addEventListener("click", () => settingsModal.close());
     settingsModal.addEventListener("click", (e) => {
       if (e.target === settingsModal) settingsModal.close();

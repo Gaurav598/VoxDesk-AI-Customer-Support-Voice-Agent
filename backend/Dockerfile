@@ -21,4 +21,4 @@ EXPOSE 8088
 HEALTHCHECK --interval=10s --timeout=5s --start-period=5s --retries=3 \
   CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8088/health')" || exit 1
 
-CMD ["python", "scripts/run_local_server.py"]
+CMD ["uvicorn", "voice_agent.api:app", "--host", "0.0.0.0", "--port", "8088"]
