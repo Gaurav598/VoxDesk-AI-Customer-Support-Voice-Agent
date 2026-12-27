@@ -27,11 +27,13 @@ services:
     ports:
       - "3001:80"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg18
     container_name: voxdesk_postgres
+    profiles: ["infra"]
     restart: unless-stopped
     environment:
       POSTGRES_DB: voxdesk
@@ -40,15 +42,27 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
 
   redis:
-    image: redis:7-alpine
+    image: redis:8-alpine
     container_name: voxdesk_redis
+    profiles: ["infra"]
     restart: unless-stopped
     ports:
       - "6379:6379"
 
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: voxdesk_chromadb
+    profiles: ["infra"]
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - chroma_data:/chroma/chroma
+
 volumes:
   voxdesk_data:
   postgres_data:
+  chroma_data:

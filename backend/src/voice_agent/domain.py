@@ -40,6 +40,8 @@ class KnowledgeHit:
     document_id: str
     text: str
     score: float
+    title: str | None = None
+    category: str = "general"
 
 
 @dataclass(frozen=True)
@@ -52,6 +54,12 @@ class AgentDecision:
     ticket_title: str | None = None
     ticket_description: str | None = None
     whatsapp_summary: str | None = None
+    confidence: float = 0.75
+    sentiment: str = "neutral"
+    priority: str = "medium"
+    topic: str = "general"
+    entities: dict[str, Any] = field(default_factory=dict)
+    citations: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -62,3 +70,7 @@ class Ticket:
     title: str
     description: str
     call_id: str
+    status: str = "open"
+    priority: str = "medium"
+    created_at: str | None = None
+    updated_at: str | None = None
