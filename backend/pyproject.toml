@@ -1,7 +1,7 @@
 [project]
 name = "voxdesk-backend"
-version = "0.1.0"
-description = "Local-first business voice-agent backend prototype"
+version = "0.2.0"
+description = "Local-first AI customer support voice-agent operations platform"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.168.0",
